@@ -1,16 +1,12 @@
 import os
-from pathlib import Path
 from dataclasses import dataclass
-from typing import Optional
+from pathlib import Path
 
 
 @dataclass(frozen=True)
 class Paths:
-    """Standard paths for CommPanther on Windows."""
-
     @property
     def base_dir(self) -> Path:
-        # %LOCALAPPDATA%\CommPanther
         local_app_data = os.getenv("LOCALAPPDATA")
         if not local_app_data:
             raise RuntimeError("LOCALAPPDATA environment variable not found.")
@@ -36,12 +32,19 @@ class Paths:
     def log_file_path(self) -> Path:
         return self.logs_dir / "commpanther.log"
 
+    @property
+    def gmail_state_path(self) -> Path:
+        return self.runtime_dir / "gmail_state.json"
+
+    @property
+    def processed_emails_path(self) -> Path:
+        return self.runtime_dir / "processed_emails.json"
+
 
 paths = Paths()
 
 
 def ensure_dirs_exist():
-    """Create necessary directories if they don't exist."""
     paths.logs_dir.mkdir(parents=True, exist_ok=True)
     paths.runtime_dir.mkdir(parents=True, exist_ok=True)
     paths.auth_dir.mkdir(parents=True, exist_ok=True)

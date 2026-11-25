@@ -1,4 +1,5 @@
 import json
+import time
 from datetime import datetime, timezone
 
 import httpx
@@ -7,46 +8,48 @@ from commpanther.errors import AppError
 from commpanther.models.analysis import AnalysisResult
 
 
-SYSTEM_PROMPT_TEMPLATE = """
-Ты классификатор входящих писем.
+BODY_LIMIT = 20000
+JSON_ATTEMPTS = 2
+HTTP_ATTEMPTS = 3
+RETRY_STATUSES = {429, 500, 502, 503, 504}
 
-Твоя задача — прочитать письмо и вернуть только один валидный JSON объект.
+SYSTEM_PROMPT = """
+Ты анализируешь входящие письма для приложения CommPanther.
 
-Не добавляй пояснения.
-Не используй markdown.
-Не оборачивай ответ в код.
+Верни только один JSON-объект. Без markdown, без пояснений, без текста вне JSON.
 
-Формат ответа:
+Формат:
 {{
   "category": "urgent | important | later | no_action",
-  "rationale": "почему выбрана категория",
-  "summary": "краткая суть письма на русском",
+  "rationale": "почему выбрана категория, 1-2 предложения",
+  "summary": "суть письма на русском, 1-2 предложения",
   "key_details": ["важный факт 1", "важный факт 2"],
   "actions": ["действие 1", "действие 2"],
-  "deadline": "ISO 8601 UTC дата или null",
+  "deadline": "2026-11-05T15:00:00Z" или null,
   "deadline_status": "confirmed | unclear | absent"
 }}
 
-Правила:
-1. Категория должна быть одной из четырёх значений.
-2. Если явного дедлайна нет, deadline_status должен быть "absent", а deadline должен быть null.
-3. Если дедлайн есть, но он не точный, deadline_status должен быть "unclear".
-4. Если дедлайн точный, верни его в ISO 8601 UTC.
-5. Ответ должен быть только JSON.
+Категории:
+- urgent: явный срок сегодня/завтра/в ближайшие дни, срочная просьба, эскалация
+- important: требует ответа или действия, но жёсткого срока нет
+- later: можно отложить, информация с перспективой действия
+- no_action: рассылки, уведомления, реклама, делать ничего не нужно
 
-Текущая дата: {today}
+Дедлайн:
+- confirmed: указана точная дата или время, deadline в ISO 8601 UTC
+- unclear: срок намёком ("на следующей неделе", "поскорее"), deadline null или приблизительная дата
+- absent: срока нет, deadline строго null
+
+Правила:
+- category и deadline_status только из перечисленных значений
+- rationale и summary на русском языке
+- для no_action список actions пустой
+- текущая дата: {today}
 """
 
 
 class LLMService:
-    def __init__(
-        self,
-        api_url,
-        api_key,
-        model,
-        timeout_seconds=60,
-        use_json_format=True,
-    ):
+    def __init__(self, api_url, api_key, model, timeout_seconds=180, use_json_format=True):
         self.api_url = api_url
         self.api_key = api_key
         self.model = model
@@ -55,14 +58,16 @@ class LLMService:
 
     def analyze_email(self, email):
         today = datetime.now(timezone.utc).date().isoformat()
+        system_prompt = SYSTEM_PROMPT.format(today=today).strip()
 
-        system_prompt = SYSTEM_PROMPT_TEMPLATE.format(today=today).strip()
+        if "qwen3" in self.model.lower():
+            system_prompt += "\n/no_think"
 
         user_prompt = (
             f"Тема: {email.subject}\n"
             f"От: {email.sender}\n"
             f"Получено: {email.received_at}\n"
-            f"Текст письма:\n{email.body_text}"
+            f"Текст:\n{email.body_text[:BODY_LIMIT]}"
         )
 
         messages = [
@@ -72,20 +77,18 @@ class LLMService:
 
         last_error = None
 
-        for attempt in range(2):
+        for attempt in range(JSON_ATTEMPTS):
             raw_answer = self._request(messages)
-            cleaned_answer = _strip_code_fences(raw_answer)
 
             try:
-                data = json.loads(cleaned_answer)
+                data = json.loads(_strip_code_fences(raw_answer))
                 return AnalysisResult.model_validate(data)
             except Exception as exc:
                 last_error = exc
-
                 messages.append({"role": "assistant", "content": raw_answer})
                 messages.append({
                     "role": "user",
-                    "content": "Ответ не прошёл валидацию. Верни только исправленный JSON без пояснений.",
+                    "content": "Ответ не прошёл валидацию. Верни только исправленный JSON по формату, без пояснений.",
                 })
 
         raise AppError(
@@ -96,11 +99,6 @@ class LLMService:
         )
 
     def _request(self, messages):
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json",
-        }
-
         payload = {
             "model": self.model,
             "temperature": 0.1,
@@ -110,49 +108,57 @@ class LLMService:
         if self.use_json_format:
             payload["response_format"] = {"type": "json_object"}
 
-        try:
-            response = httpx.post(
-                self.api_url,
-                headers=headers,
-                json=payload,
-                timeout=self.timeout_seconds,
-            )
-        except httpx.TimeoutException as exc:
-            raise AppError(
-                code="LLM_TIMEOUT",
-                user_message="ИИ не ответил вовремя.",
-                retryable=True,
-            ) from exc
-        except httpx.HTTPError as exc:
-            raise AppError(
-                code="LLM_NETWORK_ERROR",
-                user_message="Не удалось подключиться к сервису ИИ.",
-                retryable=True,
-                details={"error": str(exc)},
-            ) from exc
+        headers = {"Authorization": f"Bearer {self.api_key}"}
 
+        for attempt in range(HTTP_ATTEMPTS):
+            try:
+                response = httpx.post(
+                    self.api_url,
+                    json=payload,
+                    headers=headers,
+                    timeout=self.timeout_seconds,
+                )
+            except httpx.TimeoutException as exc:
+                raise AppError(
+                    code="LLM_TIMEOUT",
+                    user_message="ИИ не ответил вовремя.",
+                    retryable=True,
+                ) from exc
+            except httpx.HTTPError as exc:
+                raise AppError(
+                    code="LLM_NETWORK_ERROR",
+                    user_message="Не удалось соединиться с сервисом ИИ.",
+                    retryable=True,
+                    details={"error": str(exc)},
+                ) from exc
+
+            if response.status_code in RETRY_STATUSES and attempt < HTTP_ATTEMPTS - 1:
+                time.sleep(2 ** attempt)
+                continue
+
+            return self._parse_response(response)
+
+        raise AppError(
+            code="LLM_API_ERROR",
+            user_message="Сервис ИИ временно недоступен.",
+            retryable=True,
+        )
+
+    def _parse_response(self, response):
         if response.status_code == 401:
             raise AppError(
                 code="LLM_AUTH_ERROR",
                 user_message="Неверный ключ доступа к сервису ИИ.",
                 retryable=False,
-                details={"status": response.status_code},
+                details={"status": 401},
             )
 
-        if response.status_code == 429:
+        if response.status_code == 404:
             raise AppError(
-                code="LLM_RATE_LIMIT",
-                user_message="Слишком много запросов к сервису ИИ.",
-                retryable=True,
-                details={"status": response.status_code},
-            )
-
-        if response.status_code >= 500:
-            raise AppError(
-                code="LLM_SERVER_ERROR",
-                user_message="Сервис ИИ временно недоступен.",
-                retryable=True,
-                details={"status": response.status_code},
+                code="LLM_MODEL_NOT_FOUND",
+                user_message="Модель не найдена. Проверь LLM_MODEL и выполни ollama pull.",
+                retryable=False,
+                details={"status": 404},
             )
 
         if response.status_code != 200:
@@ -167,8 +173,8 @@ class LLMService:
             )
 
         try:
-            response_data = response.json()
-            return response_data["choices"][0]["message"]["content"]
+            data = response.json()
+            return data["choices"][0]["message"]["content"]
         except Exception as exc:
             raise AppError(
                 code="LLM_BAD_RESPONSE",
