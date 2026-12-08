@@ -14,3 +14,18 @@ if __name__ == '__main__':
     print_hi('PyCharm')
 
 # See PyCharm help at https://www.jetbrains.com/help/pycharm/
+
+from sqlalchemy import text
+from src.commpanther.storage.database import engine
+
+try:
+    with engine.connect() as connection:
+        result = connection.execute(
+            text("SELECT current_database();")
+        )
+
+        print("Подключение успешно!")
+        print("База данных:", result.scalar())
+
+except Exception as error:
+    print("Ошибка подключения:", error)
