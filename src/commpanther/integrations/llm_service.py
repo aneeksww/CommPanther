@@ -8,7 +8,7 @@ from commpanther.errors import AppError
 from commpanther.models.analysis import AnalysisResult
 
 
-BODY_LIMIT = 20000
+BODY_LIMIT = 4000
 JSON_ATTEMPTS = 2
 HTTP_ATTEMPTS = 3
 RETRY_STATUSES = {429, 500, 502, 503, 504}
@@ -110,6 +110,7 @@ class LLMService:
         payload = {
             "model": self.model,
             "temperature": 0.1,
+            "max_tokens": 600,
             "messages": messages,
         }
 
