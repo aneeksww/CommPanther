@@ -4,18 +4,8 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 
-Category = Literal[
-    "urgent",
-    "important",
-    "later",
-    "no_action",
-]
-
-DeadlineStatus = Literal[
-    "confirmed",
-    "unclear",
-    "absent",
-]
+Category = Literal["urgent", "important", "later", "no_action"]
+DeadlineStatus = Literal["confirmed", "unclear", "absent"]
 
 
 class AnalysisResult(BaseModel):
@@ -30,8 +20,15 @@ class AnalysisResult(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def normalize_values(cls, values):
-        deadline = values.get("deadline")
+        if not isinstance(values, dict):
+            return values
 
+        for field in ("category", "deadline_status"):
+            value = values.get(field)
+            if isinstance(value, str):
+                values[field] = value.strip().lower()
+
+        deadline = values.get("deadline")
         if deadline in ("", "null", "None", None):
             values["deadline"] = None
 
@@ -39,3 +36,9 @@ class AnalysisResult(BaseModel):
             values["deadline"] = None
 
         return values
+
+    @model_validator(mode="after")
+    def check_deadline(self):
+        if self.deadline_status == "confirmed" and self.deadline is None:
+            raise ValueError("confirmed requires a deadline date")
+        return self
