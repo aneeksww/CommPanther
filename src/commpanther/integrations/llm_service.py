@@ -57,8 +57,16 @@ class LLMService:
         self.use_json_format = use_json_format
 
     def analyze_email(self, email):
-        today = datetime.now(timezone.utc).date().isoformat()
+        now_local = datetime.now().astimezone()
+        offset = now_local.strftime("%z")
+        offset_text = f"{offset[:3]}:{offset[3:]}"
+
+        today = now_local.date().isoformat()
         system_prompt = SYSTEM_PROMPT.format(today=today).strip()
+        system_prompt += (
+            f"\nЧасовой пояс пользователя: UTC{offset_text}. "
+            "Время без указания пояса считай временем пользователя и переводи в UTC."
+        )
 
         if "qwen3" in self.model.lower():
             system_prompt += "\n/no_think"

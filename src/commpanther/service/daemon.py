@@ -8,14 +8,17 @@ from commpanther.constants import (
     STATE_ERROR, STATE_IDLE, STATE_PROCESSING, STATE_STARTING, STATE_STOPPING,
 )
 from commpanther.core.gmail_sync import sync_new_emails
+from commpanther.core.pipeline import process_email
 from commpanther.errors import AppError
+from commpanther.integrations.calendar_client import CalendarClient
+from commpanther.integrations.docs_client import DocsClient
 from commpanther.integrations.gmail_client import GmailClient
 from commpanther.integrations.google_auth import get_google_credentials
 from commpanther.integrations.llm_service import LLMService
 from commpanther.logging_setup import log_event, setup_logging
 from commpanther.service.controller import Controller
 from commpanther.service.ipc_server import IPCServer, is_service_alive, read_lock
-from commpanther.storage.local_json import GmailStateStore, ProcessedEmailStore
+from commpanther.storage.local_json import DocsStateStore, GmailStateStore, ProcessedEmailStore
 
 
 def now_iso():
@@ -71,6 +74,8 @@ class Daemon:
     def _run_cycle(self):
         with self.controller.lock:
             self.controller.status.state = STATE_PROCESSING
+            calendar_enabled = self.controller.status.calendar_enabled
+            reminders_count = self.controller.status.reminders_count
 
         try:
             credentials = get_google_credentials(interactive=False)
@@ -78,23 +83,38 @@ class Daemon:
             email_store = ProcessedEmailStore()
 
             mode, emails = sync_new_emails(client, GmailStateStore(), email_store)
-            llm = self._build_llm()
 
-            for email in emails:
+            llm = self._build_llm()
+            docs_client = DocsClient(credentials, DocsStateStore())
+            calendar_client = CalendarClient(credentials)
+
+            targets = list(emails)
+            known = {email.gmail_id for email in targets}
+            for gid in email_store.pending_pipeline_ids():
+                if gid not in known:
+                    pending_email = email_store.get_email(gid)
+                    if pending_email:
+                        targets.append(pending_email)
+
+            processed = 0
+            for email in targets:
                 try:
-                    result = llm.analyze_email(email)
-                    email_store.save_analysis(email.gmail_id, result)
+                    process_email(
+                        email, llm, email_store, docs_client, calendar_client,
+                        calendar_enabled, reminders_count,
+                    )
+                    processed += 1
                 except AppError as exc:
-                    log_event(self.logger, logging.WARNING, "Ошибка анализа", code=exc.code, gmail_id=email.gmail_id)
+                    log_event(self.logger, logging.WARNING, "Ошибка конвейера", code=exc.code, gmail_id=email.gmail_id)
 
             with self.controller.lock:
-                self.controller.status.processed_count += len(emails)
+                self.controller.status.processed_count += processed
                 self.controller.status.last_run_at = now_iso()
                 self.controller.status.last_error = None
                 self.controller.status.needs_auth = False
                 self.controller.status.state = STATE_IDLE
 
-            log_event(self.logger, logging.INFO, "Цикл завершён", new=len(emails), mode=mode)
+            log_event(self.logger, logging.INFO, "Цикл завершён", new=len(emails), processed=processed, mode=mode)
 
         except AppError as exc:
             with self.controller.lock:

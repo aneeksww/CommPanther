@@ -1,7 +1,7 @@
-import subprocess
 import sys
 import time
 
+from commpanther.launcher import launch_service_process
 from commpanther.service.ipc_server import is_service_alive, read_lock
 
 
@@ -26,12 +26,7 @@ def main():
         print("Сервис уже запущен.")
         return
 
-    flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-    subprocess.Popen(
-        [sys.executable, "-m", "commpanther.service"],
-        creationflags=flags,
-        close_fds=True,
-    )
+    launch_service_process()
 
     for _ in range(20):
         time.sleep(0.5)
