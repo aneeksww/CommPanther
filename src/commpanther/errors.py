@@ -1,61 +1,60 @@
-
-from __future__ import annotations
-
-from collections.abc import Mapping
-
-
-class CommPantherError(Exception):
-
-    def __init__(self, message: str, *, user_message: str | None = None) -> None:
-        super().__init__(message)
-        self.user_message = user_message or message
+class AppError(Exception):
+    def __init__(self, code, user_message, retryable=False, details=None):
+        self.code = code
+        self.user_message = user_message
+        self.retryable = retryable
+        self.details = details or {}
+        super().__init__(user_message)
 
 
-class ConfigError(CommPantherError):
-    """Ошибка загрузки или сохранения настроек."""
+CommPantherError = AppError
+
+
+class ConfigError(AppError):
+    def __init__(self, message, user_message=None, code="CONFIG_ERROR", retryable=False, details=None):
+        super().__init__(code, user_message or message, retryable, details)
+        self.message = message
 
 
 class ConfigValidationError(ConfigError):
-    """Ошибка проверки значений настроек.
-
-    Хранит сообщения по каждому полю, чтобы интерфейс мог подсветить
-    конкретный ввод, а не показывать одну общую ошибку.
-    """
-
-    def __init__(self, errors: Mapping[str, str]) -> None:
-        self.errors: dict[str, str] = dict(errors)
-        unique_messages = list(dict.fromkeys(self.errors.values()))
-        super().__init__("; ".join(unique_messages))
-        self.user_message = "\n".join(unique_messages)
+    def __init__(self, errors, user_message=None):
+        self.errors = dict(errors)
+        summary = user_message or "Некорректные значения настроек."
+        super().__init__(summary, code="CONFIG_VALIDATION_ERROR", details={"fields": self.errors})
 
 
 class SettingsStorageError(ConfigError):
-    """Не удалось прочитать или записать файл настроек."""
+    def __init__(self, message, user_message=None, retryable=False, details=None):
+        super().__init__(
+            message,
+            user_message=user_message,
+            code="SETTINGS_STORAGE_ERROR",
+            retryable=retryable,
+            details=details,
+        )
 
 
-class DomainValidationError(CommPantherError):
-    """Нарушено бизнес-правило доменной модели."""
-
-
-class CalendarError(CommPantherError):
-    """Базовая ошибка интеграции с Google Calendar."""
+class CalendarError(AppError):
+    def __init__(self, message, user_message=None, code="CALENDAR_ERROR", retryable=False, details=None):
+        super().__init__(code, user_message or message, retryable, details)
+        self.message = message
 
 
 class CalendarValidationError(CalendarError):
-    """Некорректные данные для события Calendar."""
+    def __init__(self, message, user_message=None, details=None):
+        super().__init__(message, user_message=user_message, code="CALENDAR_VALIDATION_ERROR", details=details)
 
 
 class CalendarSkipped(CalendarError):
-    """Событие не создаётся по правилам бизнес-логики.
-
-    Например, Calendar выключен или дедлайн не подтверждён. Это не сбой,
-    а ожидаемый пропуск операции.
-    """
+    def __init__(self, message, user_message=None, details=None):
+        super().__init__(message, user_message=user_message, code="CALENDAR_SKIPPED", details=details)
 
 
 class CalendarAPIError(CalendarError):
-    """Ошибка при обращении к Google Calendar API."""
+    def __init__(self, message, user_message=None, retryable=True, details=None):
+        super().__init__(message, user_message=user_message, code="CALENDAR_API_ERROR", retryable=retryable, details=details)
 
 
 class CalendarAuthError(CalendarError):
-    """Ошибка авторизации или настройки доступа к Google Calendar."""
+    def __init__(self, message, user_message=None, details=None):
+        super().__init__(message, user_message=user_message, code="CALENDAR_AUTH_ERROR", details=details)
