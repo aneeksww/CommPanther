@@ -21,11 +21,17 @@ class IPCClient:
         }
 
         try:
-            with socket.create_connection(("127.0.0.1", self.lock["port"]), timeout=timeout) as sock:
+            with socket.create_connection(
+                ("127.0.0.1", self.lock["port"]), timeout=timeout
+            ) as sock:
                 sock.sendall((json.dumps(request) + "\n").encode("utf-8"))
                 raw = sock.makefile("r", encoding="utf-8").readline()
         except OSError as exc:
-            raise AppError("IPC_CONNECTION_FAILED", "Не удалось подключиться к сервису.", True) from exc
+            raise AppError(
+                "IPC_CONNECTION_FAILED",
+                "Не удалось подключиться к сервису.",
+                True,
+            ) from exc
 
         if not raw:
             raise AppError("IPC_TIMEOUT", "Сервис не ответил.", True)
