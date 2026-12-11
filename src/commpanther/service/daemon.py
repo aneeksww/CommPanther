@@ -104,8 +104,15 @@ class Daemon:
                         calendar_enabled, reminders_count,
                     )
                     processed += 1
-                except AppError as exc:
-                    log_event(self.logger, logging.WARNING, "Ошибка конвейера", code=exc.code, gmail_id=email.gmail_id)
+                except Exception as exc:
+                    code = getattr(exc, "code", "INTERNAL_ERROR")
+                    message = getattr(exc, "user_message", "Внутренняя ошибка обработки.")
+                    with self.controller.lock:
+                        self.controller.status.last_error = message
+                        self.controller.status.needs_auth = code in {"AUTH_REQUIRED", "AUTH_EXPIRED"}
+                        self.controller.status.state = STATE_ERROR
+                    log_event(self.logger, logging.ERROR, "Ошибка цикла", code=code, error=str(exc))
+                    self.logger.exception("cycle crash")
 
             with self.controller.lock:
                 self.controller.status.processed_count += processed

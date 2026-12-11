@@ -1,11 +1,13 @@
 import os
 import threading
 
+
 from commpanther import __version__
 from commpanther.constants import (
     METHOD_GET_STATUS, METHOD_PING, METHOD_PROCESS_NOW,
     METHOD_START, METHOD_STOP, METHOD_UPDATE_SETTINGS,
 )
+from commpanther.config import AppSettings, SettingsStore
 from commpanther.errors import AppError
 from commpanther.models.status import ServiceStatus
 
@@ -17,6 +19,15 @@ class Controller:
         self.stop_event = threading.Event()
         self.process_event = threading.Event()
         self.auto_enabled = True
+
+        self.settings_store = SettingsStore()
+        try:
+            saved = self.settings_store.load()
+        except (ValueError, OSError):
+            saved = AppSettings()
+        self.status.interval_minutes = saved.check_interval_minutes
+        self.status.calendar_enabled = saved.calendar_enabled
+        self.status.reminders_count = saved.reminders_count
 
     def handle(self, method, params):
         if method == METHOD_PING:
