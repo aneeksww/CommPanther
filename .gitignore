@@ -1,23 +1,65 @@
 # Python
 __pycache__/
 *.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+develop-eggs/
+eggs/
+.eggs/
+lib/
+lib64/
+sdist/
+var/
+wheels/
 *.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Testing / linting cache
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
-build/
-dist/
+.coverage
+htmlcov/
 
 # Virtual environments
 .venv/
 venv/
+ENV/
+env/
 
 # IDE (локальные пользовательские настройки)
-.idea/workspace.xml
-.idea/tasks.xml
-.idea/dictionaries/
-.idea/shelf/
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
 
-# Приложение
+# Secrets & Configs
+.env
+config.local.json
+credentials.json
+client_secret*.json
+*.token
+*.pem
+*.key
+
+# Runtime Data (не в Git!)
+logs/
+runtime/
+auth/
 *.log
+*.db
+db.sqlite3
 settings.json
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Build
+*.spec

@@ -62,8 +62,31 @@ def check_package() -> bool:
     except Exception as exc:  # noqa: BLE001 - проверка окружения
         _error(f"Пакет commpanther не импортируется: {exc}")
         return False
-    _ok(f"commpanther {getattr(module, '__version__', '?')} ({Path(module.__file__).parent})")
+    module_file = getattr(module, "__file__", None)
+    location = Path(module_file).parent if module_file else "?"
+    _ok(f"commpanther {getattr(module, '__version__', '?')} ({location})")
     return True
+
+
+def check_optional_deps() -> bool:
+    """Google/LLM зависимости нужны для боевого сервиса, но не для окна."""
+
+    modules = {
+        "pydantic": "pydantic",
+        "googleapiclient": "google-api-python-client",
+        "google.auth": "google-auth",
+        "httpx": "httpx",
+    }
+    all_ok = True
+    for module_name, package_name in modules.items():
+        try:
+            importlib.import_module(module_name)
+        except Exception as exc:  # noqa: BLE001 - проверка окружения
+            _warn(f"{package_name} не импортируется: {exc}")
+            all_ok = False
+        else:
+            _ok(package_name)
+    return all_ok
 
 
 def check_tk() -> bool:
@@ -83,9 +106,9 @@ def check_tk() -> bool:
 
 def check_settings_dir() -> bool:
     try:
-        from commpanther.config import default_settings_path
+        from commpanther.config import paths
 
-        path = default_settings_path()
+        path = paths.settings_path
         path.parent.mkdir(parents=True, exist_ok=True)
         probe = path.parent / f".write-check-{uuid.uuid4().hex}.tmp"
         probe.write_text("ok", encoding="utf-8")
@@ -101,9 +124,12 @@ def check_files() -> bool:
     required = [
         ROOT / "main.py",
         ROOT / "pyproject.toml",
-        SRC / "ui" / "main_window.py",
         SRC / "commpanther" / "config.py",
-        SRC / "integrations" / "calendar_client.py",
+        SRC / "commpanther" / "launcher.py",
+        SRC / "commpanther" / "service" / "ipc_server.py",
+        SRC / "commpanther" / "ui" / "main_window.py",
+        SRC / "commpanther" / "ui" / "service_bridge.py",
+        SRC / "commpanther" / "integrations" / "calendar_client.py",
     ]
     missing = [str(path.relative_to(ROOT)) for path in required if not path.exists()]
     if missing:
@@ -118,7 +144,7 @@ def main() -> int:
     print(f"ОС: {platform.platform()}")
     print("-" * 60)
 
-    results = [
+    required_results = [
         check_python(),
         check_customtkinter(),
         check_package(),
@@ -126,10 +152,15 @@ def main() -> int:
         check_files(),
         check_tk(),
     ]
+    print("-" * 60)
+    optional_ok = check_optional_deps()
 
     print("-" * 60)
-    if all(results):
-        print("Итог: окружение готово. Можно запускать main.py и тесты.")
+    if all(required_results) and optional_ok:
+        print("Итог: окружение готово. Можно запускать UI, сервис и тесты.")
+        return 0
+    if all(required_results):
+        print("Итог: UI и тесты готовы; для сервиса установите Google/LLM зависимости.")
         return 0
 
     print("Итог: есть проблемы. Исправьте пункты с [ERR] и повторите проверку.")

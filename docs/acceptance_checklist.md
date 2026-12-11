@@ -1,71 +1,64 @@
 # Чек-лист приёмки части Н
 
-Дата проверки: 5 декабря 2026.
+Дата проверки: 11 декабря 2026.
 Окружение: Windows 11, Python 3.12.0, CustomTkinter 6.0.0.
-Режим: тестовые данные, без OAuth, IPC и БД.
+Режим: два процесса (UI + сервис), локальный IPC, тесты на моках.
 
-## Этап 5. Пользовательские сценарии
-
-| Проверка | Результат | Чем подтверждено |
-|---|---|---|
-| Окно запускается и показывает статус «Остановлен» | ✅ | `tests/ui/test_main_window.py::TestWindowState::test_initial_state` |
-| «Запустить сервис» переводит в «Работает» | ✅ | `test_start_and_stop` |
-| «Остановить сервис» возвращает в «Остановлен» | ✅ | `test_start_and_stop` |
-| «Обработать сейчас» недоступна до запуска | ✅ | `test_process_now_requires_running_service` |
-| Обработка показывает «Обрабатывает письма», затем результат | ✅ | `test_processing_flow` |
-| Остановка во время обработки отменяет завершение | ✅ | `test_stop_cancels_processing` |
-| Настройки по умолчанию отображаются в форме | ✅ | `test_defaults_are_shown` |
-| Корректные настройки сохраняются в JSON | ✅ | `test_valid_settings_are_saved` |
-| Некорректный интервал отклоняется | ✅ | `test_invalid_interval_is_rejected` |
-| Некорректный интервал не перезаписывает файл | ✅ | `test_invalid_interval_does_not_overwrite_saved_value` |
-| Некорректное число напоминаний отклоняется | ✅ | `test_invalid_reminders_are_rejected` |
-| Напоминания 0, 1, 2 и 5 сохраняются | ✅ | `test_all_reminder_values_are_supported` |
-| Google Calendar можно отключить | ✅ | `test_calendar_can_be_disabled` |
-| Настройки сохраняются между запусками окна | ✅ | `test_settings_survive_window_restart` |
-| Сброс не меняет файл до сохранения | ✅ | `test_reset_shows_defaults_but_does_not_save` |
-| Повреждённый JSON не роняет окно | ✅ | `test_corrupted_settings_fall_back_to_defaults` |
-| В сообщениях нет токенов и секретов | ✅ | `test_saved_error_text_has_no_secrets`, `test_api_error_does_not_leak_secrets` |
-| Матрица доступности кнопок для всех состояний | ✅ | `tests/unit/test_state.py` |
-
-## Бизнес-логика и ООП
+## Этап 4. UI на реальном IPC
 
 | Проверка | Результат | Чем подтверждено |
 |---|---|---|
-| Дедлайн считается действительным только при подтверждении и достаточной уверенности | ✅ | `tests/unit/test_domain.py::TestAnalysisResult` |
-| Конвейер создаёт событие для подтверждённого дедлайна | ✅ | `test_processing.py::TestSuccessfulProcessing` |
-| Calendar можно отключить — письмо пропускается, а не падает | ✅ | `test_processing.py::TestSkippedProcessing` |
-| Ошибка одного письма не останавливает остальные | ✅ | `test_processing.py::TestFailureIsolation` |
-| Технические детали и секреты не попадают в отчёт | ✅ | `test_processing.py`, `test_service_controller.py` |
-| Машина состояний запрещает недопустимые переходы | ✅ | `test_service_controller.py::TestTransitions` |
-| Поздний callback после остановки игнорируется | ✅ | `test_service_controller.py::TestProcessing` |
-| Настройки — единый источник истины для формы и конвейера | ✅ | `test_settings_service.py` |
-| Сценарии окна тестируются без Tkinter | ✅ | `test_presenter.py` |
+| При открытии показывается фактический статус | ✅ | `tests/ui/test_main_window.py` |
+| Сервис не запускается автоматически | ✅ | `ServiceBridge.status()` + стартовый экран |
+| «Запустить сервис» не создаёт второй экземпляр | ✅ | `tests/unit/test_service_bridge.py::test_start_does_not_launch_second_instance` |
+| «Остановить сервис» отправляет `stop` | ✅ | `test_stop_and_process_now_use_ipc` |
+| «Обработать сейчас» отправляет `process_now` | ✅ | `test_stop_and_process_now_use_ipc` |
+| Результат обработки: `processed_count`, `last_run_at`, `last_error` | ✅ | `test_presenter.py::test_process_now_starts_and_tick_reports_result` |
+| Закрытие окна не отправляет `stop` | ✅ | `test_closing_window_does_not_stop_service` |
+| Повторное открытие показывает работающий сервис | ✅ | `test_window_shows_running_service` |
+| Ошибки только через `user_message` / статус | ✅ | `test_presenter.py`, `test_calendar_client.py` |
 
-## Этап 6. Часть Н
+## Этап 5. Сценарии окна
 
 | Проверка | Результат | Чем подтверждено |
 |---|---|---|
-| Установка и запуск на Windows по инструкции | ✅ | `scripts/check_environment.py`, ручной запуск `main.py` |
-| Проверены все кнопки | ✅ | GUI-тесты этапа 5 |
-| Проверены настройки и сообщения об ошибках | ✅ | GUI-тесты и unit-тесты |
-| README и краткая инструкция пользователя готовы | ✅ | `README.md`, `docs/user_guide.md` |
-| Сценарий демонстрации готов | ✅ | `docs/demo_scenario.md` |
-| Пользователю понятно, как запустить и остановить сервис | ✅ | `docs/user_guide.md`, разделы 4 и 9 |
+| Статус «Остановлен» и доступность кнопок | ✅ | `test_window_opens_with_stopped_service` |
+| Статус «Работает» | ✅ | `test_window_shows_running_service` |
+| «Нужна авторизация Google» | ✅ | `test_window_shows_needs_auth` |
+| Статус «Ошибка» | ✅ | `test_window_shows_error` |
+| Настройки по умолчанию в форме | ✅ | `test_presenter.py::test_initialize_renders_settings_and_stopped_status` |
+| Сохранение настроек в JSON | ✅ | `test_window_saves_settings_to_file` |
+| Некорректный интервал отклоняется | ✅ | `test_window_shows_field_error` |
+| Некорректные напоминания отклоняются | ✅ | `test_settings.py`, `test_presenter.py` |
+| Напоминания 0–5 допустимы | ✅ | `test_calendar_client.py::test_build_reminders_count_and_limits` |
+| Calendar можно отключить | ✅ | `test_calendar_client.py`, настройки |
+| Настройки переживают перезапуск | ✅ | `test_service_bridge.py::test_update_settings_writes_file_when_service_dead` |
+| Сброс не меняет файл до сохранения | ✅ | `test_presenter.py::test_reset_settings_shows_defaults` |
+| Повреждённый JSON не роняет окно | ✅ | `test_settings.py::test_service_wraps_corrupted_file_into_config_error` |
+| Секреты не попадают в сообщения/логи | ✅ | `test_calendar_client.py::test_logging_redacts_secrets` |
 
-## Что заблокировано и кем
+## Этап 6. Документация и демо
 
-| Работа | Зависимость | Владелец |
+| Проверка | Результат | Чем подтверждено |
 |---|---|---|
-| Реальная авторизация Google и браузерный OAuth | Общий механизм авторизации | С |
-| Реальный запуск и остановка фонового сервиса | Этап 4, IPC | С |
-| Проверка окна при уже работающем сервисе | Этап 4, IPC | С |
-| Сквозной сценарий Gmail → ИИ → Docs → Calendar | Интеграция модулей | С и А |
-| Сборка Windows-релиза | Этап 6 | С |
-| Реальные события в Google Calendar | OAuth + подтверждённые дедлайны | С и А |
+| Установка и запуск по README | ✅ | `README.md`, `check_environment.py` |
+| Инструкция пользователя | ✅ | `docs/user_guide.md` |
+| Сценарий демонстрации | ✅ | `docs/demo_scenario.md` |
+| Настройки и пределы | ✅ | `docs/settings.md` |
+| Контракт IPC | ✅ | `docs/ipc_contract.md` |
+| Архитектура двух процессов | ✅ | `docs/architecture.md` |
 
-Эти пункты нельзя честно закрыть изолированно: они требуют модулей
-других участников. Контракты для них зафиксированы в
-`docs/ipc_contract.md` и `docs/architecture.md`.
+## Бизнес-логика и Calendar
+
+| Проверка | Результат | Чем подтверждено |
+|---|---|---|
+| Событие только при `confirmed` и будущем дедлайне | ✅ | `test_calendar_client.py::test_event_created_only_for_confirmed_future_deadline` |
+| Название, начало/конец, описание, ссылка | ✅ | `test_build_event_contains_required_fields` |
+| Напоминания 0–5, смещения 0…40320 | ✅ | `test_build_reminders_count_and_limits` |
+| Пустой id события — ошибка | ✅ | `test_create_event_requires_event_id` |
+| Ошибки API → `AppError` с кодами `CALENDAR_*` | ✅ | `test_create_event_maps_api_errors` |
+| Пропуск без дедлайна — `CalendarSkipped` | ✅ | `test_build_event_skips_without_deadline` |
+| Клиент принимает credentials снаружи | ✅ | `CalendarClient(credentials)` |
 
 ## Команды приёмки
 
@@ -78,21 +71,34 @@ cd C:\Users\ASTRONIK\PycharmProjects\CommPanther
 # 2. Все тесты
 .\.venv\Scripts\python.exe -m pytest
 
-# 3. Запуск окна
+# 3. Окно
 .\.venv\Scripts\python.exe main.py
+
+# 4. Сервис
+.\.venv\Scripts\python.exe scripts\start_service.py
+.\.venv\Scripts\python.exe scripts\service_control.py ping
+.\.venv\Scripts\python.exe scripts\service_control.py stop
 ```
 
 Ожидается:
 
 - проверка окружения: все `[OK]`;
-- тесты: **195 passed**;
-- окно открывается, кнопки и настройки работают по сценарию.
+- тесты: **98 passed**;
+- окно открывается; сервис запускается и переживает закрытие окна;
+- `ping` после остановки возвращает `SERVICE_NOT_RUNNING`.
+
+## Что остаётся за другими участниками
+
+| Работа | Владелец |
+|---|---|
+| Реальный OAuth и Gmail-цикл | С |
+| LLM-сервис и Google Docs | С |
+| PostgreSQL-хранилище | А |
+| Windows-сборка и подпись | С |
+| Сквозной Gmail → ИИ → Docs → Calendar | С и А |
 
 ## Известные ограничения
 
-- Окно не подключается к реальному фоновому сервису: конвейер выполняется
-  в процессе приложения на тестовых адаптерах.
-- Calendar-клиент проверен только на моках.
-- Закрытие окна завершает приложение; в финальной версии сервис должен
-  продолжать работу.
-- Пароль, токены и содержимое писем в интерфейсе и логах не отображаются.
+- Calendar проверен на моках; реальные события требуют токена.
+- Без `client_secret.json` сервис показывает `needs_auth`.
+- `legacy_tests/` — справочник старой ветки, в pytest не входит.

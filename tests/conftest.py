@@ -1,10 +1,11 @@
-"""Общие настройки тестов: делают ``src`` импортируемым без установки пакета."""
+"""Общие настройки pytest для новых тестов (против пакета commpanther)."""
 
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
-SRC = Path(__file__).resolve().parents[1] / "src"
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))

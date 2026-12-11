@@ -1,24 +1,40 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "commpanther"
-version = "0.3.0"
-description = "CommPanther: десктопная обработка писем Gmail с помощью ИИ"
+version = "0.4.0"
+description = "CommPanther: desktop AI email assistant for Windows"
+readme = "README.md"
 requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+    { name = "Developer C", email = "dev.c@commpanther.local" },
+]
+keywords = ["email", "ai", "gmail", "automation", "windows"]
+
 dependencies = [
-    "customtkinter>=5.2",
+    "customtkinter>=5.2.0",
+    "google-api-python-client>=2.100.0",
+    "google-auth>=2.29.0",
+    "google-auth-oauthlib>=1.2.0",
+    "google-auth-httplib2>=0.2.0",
+    "httplib2>=0.20.0",
+    "sqlalchemy>=2.0.0",
+    "psycopg2-binary>=2.9.0",
+    "python-dotenv>=1.0.0",
+    "structlog>=24.0.0",
+    "pydantic>=2.7.0",
+    "httpx>=0.27.0",
 ]
 
 [project.optional-dependencies]
-calendar = [
-    "google-api-python-client>=2.100",
-    "google-auth>=2.23",
-    "google-auth-oauthlib>=1.1",
-]
 dev = [
-    "pytest>=8.0",
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "ruff>=0.4.0",
+    "mypy>=1.10.0",
 ]
 
 [tool.setuptools.packages.find]
@@ -28,3 +44,20 @@ where = ["src"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/ui/test_main_window.py" = ["E402"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true

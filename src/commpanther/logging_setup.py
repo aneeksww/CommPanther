@@ -1,75 +1,68 @@
-"""Настройка логирования приложения.
-
-Логи пишутся в ``%LOCALAPPDATA%\\CommPanther\\logs\\commpanther.log``
-(или ``~/.commpanther/logs``). В лог попадают технические подробности,
-но не токены и не полные тексты писем.
-"""
-
-from __future__ import annotations
-
+import json
 import logging
-import os
+from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
-from pathlib import Path
 
-from commpanther.constants import (
-    CONFIG_DIR_NAME,
-    LOG_BACKUP_COUNT,
-    LOG_DIR_NAME,
-    LOG_FILE_NAME,
-    LOG_MAX_BYTES,
-)
-
-_LOG_FORMAT = "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s"
+from commpanther.config import paths
 
 
-def default_log_dir() -> Path:
-    """Вернуть каталог логов, не создавая его."""
-
-    base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
-    if base:
-        return Path(base) / CONFIG_DIR_NAME / LOG_DIR_NAME
-    return Path.home() / ".commpanther" / LOG_DIR_NAME
+SECRET_KEYS = {
+    "token", "access_token", "refresh_token", "api_key",
+    "client_secret", "authorization", "password", "auth_token",
+}
 
 
-def configure_logging(level: int = logging.INFO) -> Path:
-    """Настроить консольный и файловый обработчики.
+def _redact(value):
+    if isinstance(value, dict):
+        return {
+            key: ("[REDACTED]" if key.lower() in SECRET_KEYS else _redact(item))
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact(item) for item in value]
+    return value
 
-    Повторный вызов не добавляет обработчики дважды. Возвращает путь
-    к файлу лога.
-    """
+
+class JsonFormatter(logging.Formatter):
+    def __init__(self, process_name):
+        super().__init__()
+        self.process_name = process_name
+
+    def format(self, record):
+        entry = {
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "level": record.levelname,
+            "process": self.process_name,
+            "component": record.name,
+            "message": record.getMessage(),
+        }
+        details = getattr(record, "extra_data", None)
+        if details:
+            entry["details"] = _redact(details)
+        if record.exc_info:
+            entry["traceback"] = self.formatException(record.exc_info)
+        return json.dumps(entry, ensure_ascii=False)
+
+
+def setup_logging(process_name):
+    paths.logs_dir.mkdir(parents=True, exist_ok=True)
+    log_path = paths.logs_dir / f"{process_name}.log"
+
+    handler = RotatingFileHandler(
+        log_path,
+        maxBytes=1_000_000,
+        backupCount=3,
+        encoding="utf-8",
+    )
+    handler.setFormatter(JsonFormatter(process_name))
 
     root = logging.getLogger()
-    root.setLevel(level)
+    root.setLevel(logging.INFO)
+    root.handlers.clear()
+    root.addHandler(handler)
 
-    log_path = default_log_dir() / LOG_FILE_NAME
+    return logging.getLogger(process_name)
 
-    already_configured = any(
-        isinstance(handler, logging.FileHandler)
-        and Path(handler.baseFilename) == log_path
-        for handler in root.handlers
-    )
-    if already_configured:
-        return log_path
 
-    formatter = logging.Formatter(_LOG_FORMAT)
-
-    try:
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        file_handler = RotatingFileHandler(
-            log_path,
-            maxBytes=LOG_MAX_BYTES,
-            backupCount=LOG_BACKUP_COUNT,
-            encoding="utf-8",
-        )
-        file_handler.setFormatter(formatter)
-        root.addHandler(file_handler)
-    except OSError:
-        # Приложение должно запускаться даже при недоступном каталоге логов.
-        root.warning("Не удалось открыть файл лога %s", log_path)
-
-    console = logging.StreamHandler()
-    console.setFormatter(formatter)
-    root.addHandler(console)
-
-    return log_path
+def log_event(logger, level, message, **details):
+    logger.log(level, message, extra={"extra_data": details})

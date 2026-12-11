@@ -7,16 +7,23 @@ IPC, БД или сборки, остаются за участниками С �
 Архитектура и структура каталогов взяты из ветки `sam.s`
 репозитория `aneeksww/CommPanther`.
 
+> **Актуально на 11 декабря 2026.** План сохранён как история работы.
+> Итоговое состояние: единый пакет `commpanther`, UI работает поверх
+> локального IPC через `ServiceBridge`, `pytest` — **98 тестов**.
+> Исторические пути в таблице ниже (`src/ui/...`, `src/models/...`)
+> заменены на актуальные; полная структура — в README и
+> `docs/architecture.md`.
+
 ## Сводка этапов
 
 | Этап | Даты | Дедлайн | Что сдаёт Н | Статус |
 |---|---|---|---|---|
 | 0 | 20–22 октября | 22 октября | Макет окна, список элементов, каталог ошибок, значения по умолчанию | Готово: `docs/ui_mockup.md`, `docs/errors_logging.md`, `src/commpanther/constants.py` |
-| 1 | 23–26 октября | 26 октября | Запускаемое окно CustomTkinter, кнопки на тестовых данных | Готово: `src/ui/main_window.py`, `src/ui/app.py` |
+| 1 | 23–26 октября | 26 октября | Запускаемое окно CustomTkinter, кнопки на тестовых данных | Готово: `src/commpanther/ui/main_window.py`, `src/commpanther/ui/app.py` |
 | 2 | 27 октября – 2 ноября | 2 ноября | Модуль настроек: JSON, интервал, Calendar, напоминания, валидация | Готово: `src/commpanther/config.py` |
-| 3 (частично) | 3–9 ноября | 9 ноября | Unit-тесты настроек, каркас Calendar-клиента и формирование события на моках | Готово: `tests/unit/`, `src/integrations/calendar_client.py` |
-| 4 (частично) | 10–16 ноября | 16 ноября | Доменные модели, порты и прикладные сервисы без IPC и внешних сервисов | Готово: `src/models/`, `src/core/` |
-| 5 (частично) | 17–23 ноября | 23 ноября | Проверка настроек, отключения Calendar, напоминаний, ошибок и кнопок | Готово на тестовых данных: `tests/ui/`, `tests/unit/test_state.py`, `tests/unit/test_presenter.py` |
+| 3 (частично) | 3–9 ноября | 9 ноября | Unit-тесты настроек, каркас Calendar-клиента и формирование события на моках | Готово: `tests/unit/test_settings.py`, `src/commpanther/integrations/calendar_client.py` |
+| 4 (частично) | 10–16 ноября | 16 ноября | Доменные модели, порты и прикладные сервисы без IPC и внешних сервисов | Готово: `src/commpanther/models/`, `src/commpanther/core/` |
+| 5 (частично) | 17–23 ноября | 23 ноября | Проверка настроек, отключения Calendar, напоминаний, ошибок и кнопок | Готово: `tests/ui/test_main_window.py`, `tests/unit/test_presenter.py` |
 | 6 (часть Н) | 24–30 ноября | 30 ноября | Инструкция, демо-сценарий, проверка установки и приёмка | Готово: `docs/user_guide.md`, `docs/demo_scenario.md`, `docs/acceptance_checklist.md` |
 
 ## Этап 0. Макет, элементы, ошибки, значения по умолчанию
@@ -101,7 +108,7 @@ Google Calendar API.
 
 Зависимость от С: реальный `service` Google Calendar строится из
 credentials, которые предоставляет общий модуль авторизации. Точка
-подключения — `src/integrations/google_auth.py`.
+подключения — `src/commpanther/integrations/google_auth.py`.
 
 Критерий готовности: `python -m pytest` проходит без сети и без
 установленных Google-библиотек.
@@ -111,7 +118,7 @@ credentials, которые предоставляет общий модуль �
 Выполнено без фонового процесса и внешних сервисов. Это ядро, которое
 участники С и А смогут использовать или заменить своими адаптерами.
 
-Домен (`src/models/`):
+Домен (`src/commpanther/models/`):
 
 - `EmailMessage` — письмо и его отображаемая тема;
 - `Deadline` — value object с флагом подтверждения;
@@ -217,16 +224,16 @@ Calendar), остаются на интеграцию с С (IPC и OAuth).
 ```
 
 Ожидается: проверка окружения без ошибок, окно открывается,
-**195 тестов** проходят:
+**98 тестов** проходят:
 
 | Группа | Тестов |
 |---|---|
-| Настройки (`test_config.py`) | 51 |
-| Calendar (`test_calendar_client.py`) | 38 |
-| Домен (`test_domain.py`) | 30 |
-| Конвейер (`test_processing.py`) | 10 |
-| Машина состояний (`test_service_controller.py`) | 14 |
-| Сервис настроек (`test_settings_service.py`) | 15 |
-| Презентер (`test_presenter.py`) | 9 |
-| Состояния (`test_state.py`) | 9 |
-| GUI-сценарии (`test_main_window.py`) | 19 |
+| Настройки (`tests/unit/test_settings.py`) | 41 |
+| Calendar (`tests/unit/test_calendar_client.py`) | 18 |
+| IPC-мост (`tests/unit/test_service_bridge.py`) | 12 |
+| Презентер (`tests/unit/test_presenter.py`) | 20 |
+| GUI-сценарии (`tests/ui/test_main_window.py`) | 7 |
+| **Итого** | **98** |
+
+Старые 195 тестов ветки `gri.n` сохранены в `legacy_tests/` как
+справочник и в pytest не входят (`testpaths = ["tests"]`).

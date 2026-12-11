@@ -1,152 +1,192 @@
-# CommPanther — часть Н
+# CommPanther
 
-Учебный проект: десктопное приложение для обработки писем Gmail с помощью
-ИИ. В этом репозитории реализована часть участника Н: доменная и
-прикладная бизнес-логика, интерфейс, пользовательские настройки и
-каркас Google Calendar.
+Десктопное приложение для обработки писем Gmail с помощью ИИ.
+Проект состоит из двух независимых процессов:
 
-Структура каталогов взята из ветки `sam.s` репозитория
-[aneeksww/CommPanther](https://github.com/aneeksww/CommPanther).
+1. **UI** (`commpanther.ui`) — окно CustomTkinter, настройки и управление.
+2. **Фоновый сервис** (`commpanther.service`) — Gmail, LLM, Google Docs и
+   Google Calendar.
+
+Процессы общаются по локальному TCP-IPC (`127.0.0.1`) с токеном из
+`service.lock`. Поэтому окно можно закрыть, а сервис продолжит работу.
 
 ## Что уже работает
 
 | Этап | Результат |
 |---|---|
-| 0 | Макет окна, каталог ошибок, значения по умолчанию |
-| 1 | Запускаемое окно CustomTkinter, кнопки на тестовых данных |
-| 2 | Настройки в JSON, валидация интервала и напоминаний |
-| 3 (частично) | Calendar-клиент, событие из подтверждённого дедлайна |
-| 4 (частично) | Доменные модели, порты и прикладные сервисы обработки писем |
-| 5 (частично) | GUI-тесты пользовательских сценариев на тестовых данных |
-| 6 (часть Н) | Инструкция пользователя, демо-сценарий, чек-лист приёмки, проверка окружения |
+| 0–2 | Макет окна, тексты ошибок, настройки в JSON и их валидация |
+| 3 | Google Calendar: событие из подтверждённого дедлайна, напоминания |
+| 4 | Разделение UI и сервиса, IPC, detached-запуск, единственный экземпляр |
+| 5 | Окно на реальном IPC: статусы, кнопки, настройки, ошибки |
+| 6 | Тесты, инструкция пользователя, демо-сценарий, проверка окружения |
 
-Всего **195 тестов**. Реальная интеграция (OAuth, фоновый процесс, БД)
-остаётся за участниками С и А.
+Тесты: **98 passed** (`tests/unit` и `tests/ui`). Старые тесты ветки
+`gri.n` сохранены в `legacy_tests/` как справочник и не собираются pytest.
 
-## Бизнес-логика и ООП
+## Архитектура
 
-Проект разделён на слои:
+```
+src/commpanther/
+├── config.py           пути, AppSettings, SettingsStore, parse_*
+├── constants.py        состояния, методы IPC, тексты UI и ошибок
+├── errors.py           AppError и иерархия ошибок
+├── launcher.py         detached-запуск сервиса
+├── logging_setup.py    JSON-логи с редактированием секретов
+├── core/               конвейер обработки письма и Gmail-синхронизация
+├── integrations/       Gmail, LLM, Google Docs, Calendar, OAuth
+├── models/             доменные модели (RawEmail, AnalysisResult, статус)
+├── service/            демон, контроллер, IPC-сервер
+├── storage/            локальное JSON-хранилище и заготовка PostgreSQL
+└── ui/                 окно, презентер, IPC-клиент, ServiceBridge, настройки
+```
 
-| Слой | Каталог | Ответственность |
-|---|---|---|
-| Домен | `src/models/` | Неизменяемые модели: письмо, дедлайн, анализ, событие, отчёт, состояние |
-| Приложение | `src/core/` | Сценарии: конвейер обработки, машина состояний, настройки |
-| Порты | `src/core/ports.py` | `Protocol`-интерфейсы Gmail, анализатора, Calendar |
-| Адаптеры | `src/integrations/`, `src/core/demo.py` | Google Calendar и тестовые реализации портов |
-| Представление | `src/ui/` | Виджеты и презентер; окно не содержит бизнес-правил |
+Ключевые классы UI:
 
-Ключевые классы:
-
-- `EmailProcessingService` — получает письма, анализирует, решает,
-  создавать ли событие, и собирает `ProcessingReport`;
-- `ServiceController` — машина состояний `STOPPED → RUNNING →
-  PROCESSING → RUNNING/ERROR`;
-- `SettingsService` — единственный источник истины о настройках;
-- `MainWindowPresenter` — сценарии окна поверх сервисов;
-- `MainWindowView` — пассивное представление с методами `render_*`.
-
-Зависимости направлены внутрь: `ui → core → models`. Внешние сервисы
-подключаются через порты, поэтому бизнес-логику можно тестировать без
-сети, OAuth и Tkinter.
+- `ServiceBridge` — замена прежнему in-process `ServiceController`:
+  `status()`, `start()`, `stop()`, `process_now()`, `update_settings()`;
+- `MainWindowPresenter` — сценарии окна и маппинг `get_status` в состояния;
+- `MainWindowView` — пассивное представление с методами `render_*`;
+- `SettingsService` — валидация формы и работа с `SettingsStore`.
 
 ## Быстрый старт
 
-Виртуальное окружение `.venv` уже создано, зависимости установлены.
-
 ```powershell
-# из каталога проекта
-.\.venv\Scripts\python.exe scripts\check_environment.py   # проверка окружения
-.\.venv\Scripts\python.exe main.py                        # запуск окна
+cd C:\Users\ASTRONIK\PycharmProjects\CommPanther
+
+# 1. Окружение (venv уже создан)
+.\.venv\Scripts\python.exe -m pip install -e .
+
+# 2. Проверка
+.\.venv\Scripts\python.exe scripts\check_environment.py
+
+# 3. Тесты
+.\.venv\Scripts\python.exe -m pytest
+
+# 4. Окно
+.\.venv\Scripts\python.exe main.py
+# или
+.\.venv\Scripts\python.exe -m commpanther.ui
 ```
 
-Либо в PyCharm: открыть каталог `C:\Users\ASTRONIK\PycharmProjects\CommPanther`,
-выбрать интерпретатор `.venv\Scripts\python.exe` и запустить `main.py`.
+В PyCharm: откройте каталог проекта, выберите интерпретатор
+`.venv\Scripts\python.exe` и запустите `main.py`.
 
-Запуск тестов:
+Ярлыки: `scripts\run_ui.bat`, `scripts\run_tests.bat`.
+
+## Запуск и остановка сервиса
+
+Из окна: **Запустить сервис** → создаётся отдельный процесс.
+Закрытие окна крестиком **не останавливает** сервис.
+
+Из терминала:
+
+```powershell
+# запуск отдельного процесса
+.\.venv\Scripts\python.exe scripts\start_service.py
+
+# проверка живости
+.\.venv\Scripts\python.exe scripts\service_control.py ping
+.\.venv\Scripts\python.exe scripts\service_control.py status
+
+# остановка
+.\.venv\Scripts\python.exe scripts\service_control.py stop
+```
+
+Сервис хранит lock-файл:
+`%LOCALAPPDATA%\CommPanther\runtime\service.lock`.
+Второй экземпляр не запускается: при старте проверяется `ping`.
+
+## Авторизация Google
+
+1. Получите `client_secret.json` в Google Cloud Console.
+2. Положите его в `%LOCALAPPDATA%\CommPanther\auth\client_secret.json`
+   (альтернатива — `secrets/client_secret.json` в проекте).
+3. Выполните вход:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\google_login.py
+```
+
+Токен сохраняется в `%LOCALAPPDATA%\CommPanther\auth\token.json`.
+Нужные scopes: Gmail (readonly), Docs, Drive (file), Calendar (events).
+
+Если токена нет, сервис переходит в состояние `error` с
+`needs_auth = true`, а окно показывает «Нужна авторизация Google».
+
+## Настройки
+
+Файл: `%LOCALAPPDATA%\CommPanther\settings.json`.
+
+```json
+{
+  "check_interval_minutes": 15,
+  "calendar_enabled": false,
+  "reminders_count": 2
+}
+```
+
+| Параметр | Пределы | По умолчанию |
+|---|---|---|
+| `check_interval_minutes` | 1…1440 | 15 |
+| `calendar_enabled` | true/false | false |
+| `reminders_count` | 0…5 (0 — без напоминаний) | 2 |
+
+Файл пишется атомарно. Настройки сохраняются, даже если сервис не
+запущен; IPC-команда `update_settings` отправляется только живому сервису.
+Подробнее — [docs/settings.md](docs/settings.md).
+
+## Google Calendar
+
+`commpanther/integrations/calendar_client.py`:
+
+- создаёт событие только для подтверждённого будущего дедлайна
+  (решение принимает `core/pipeline.py`);
+- добавляет название, начало/конец, описание и ссылку на письмо;
+- ставит 0–5 напоминаний из `REMINDER_MINUTES`;
+- сохраняет `calendar_event_id` через `ProcessedEmailStore` (без второго
+  механизма дедупликации);
+- возвращает безопасные `AppError` с кодами `CALENDAR_*`;
+- принимает `credentials` снаружи, поэтому тестируется на моках.
+
+## Тесты
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-Или ярлыки: `scripts\run_ui.bat`, `scripts\run_tests.bat`.
+- `tests/unit/test_settings.py` — дефолты, пределы, JSON, атомарность;
+- `tests/unit/test_calendar_client.py` — событие, напоминания, ошибки,
+  пропуски, редактирование секретов;
+- `tests/unit/test_service_bridge.py` — мёртвый/живой сервис, запуск,
+  синхронизация настроек;
+- `tests/unit/test_presenter.py` — сценарии окна без Tkinter;
+- `tests/ui/test_main_window.py` — реальное окно; автоскип без графической
+  среды.
 
-## Возможности окна
-
-- Статус сервиса: «Остановлен», «Работает», «Обрабатывает письма», «Ошибка».
-- «Запустить сервис», «Остановить сервис», «Обработать сейчас» —
-  проходят настоящий прикладной конвейер на тестовых адаптерах.
-- Время последней обработки и результат последнего запуска.
-- Настройка интервала проверки почты (1–1440 минут).
-- Включение и выключение Google Calendar.
-- Количество напоминаний (0–5).
-- Понятные сообщения об ошибках рядом с полем и в блоке сообщений.
-- Кнопки недоступны, когда действие невозможно выполнить.
-
-## Настройки
-
-Файл: `%LOCALAPPDATA%\CommPanther\settings.json`
-(запасной путь — `~/.commpanther/settings.json`).
-
-```json
-{
-  "check_interval_minutes": 15,
-  "calendar_enabled": true,
-  "reminders_count": 2
-}
-```
-
-Запись атомарная: при сбое основной файл не остаётся частично записанным.
-Некорректные значения не сохраняются.
-
-## Google Calendar
-
-Модуль `src/integrations/calendar_client.py` умеет:
-
-- формировать событие из подтверждённого дедлайна;
-- добавлять описание и ссылку на исходное письмо;
-- подставлять напоминания по настройкам;
-- не создавать событие, если Calendar выключен или дедлайн не подтверждён;
-- не дублировать событие при повторной обработке;
-- возвращать безопасный текст ошибки вместо ответа Google API.
-
-Реальный OAuth и `service` подключаются через
-`src/integrations/google_auth.py`. Для работы с Google установите
-extra-зависимость:
+## Сборка Windows
 
 ```powershell
-.\.venv\Scripts\pip.exe install -e ".[calendar]"
+.\.venv\Scripts\python.exe -m pip install pyinstaller
+powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1
 ```
 
-## Структура
+Скрипт собирает `CommPanther.exe` (UI) и `CommPantherService.exe`
+(сервис). Требуется PyInstaller; результат кладётся в `dist/`.
 
-```
-docs/                  план Н, макет, ошибки, архитектура, инструкция, демо
-scripts/               запуск окна, тестов и проверка окружения
-src/commpanther/       настройки, константы, ошибки, логирование
-src/models/            доменные модели (письмо, дедлайн, событие, отчёт)
-src/core/              прикладные сервисы, порты, машина состояний, demo-адаптеры
-src/integrations/      Calendar-клиент и шов для OAuth
-src/ui/                окно, презентер, заглушка IPC
-tests/unit/            unit-тесты домена и прикладной логики
-tests/ui/              GUI-тесты пользовательских сценариев
-main.py                точка входа
-```
+## Ограничения
 
-Подробности:
+- Реальный OAuth, Gmail, LLM и PostgreSQL зависят от участников С и А.
+- Calendar-клиент проверен на моках; реальные события требуют токена.
+- Google Docs и Windows-сборка — зона С.
+- В интерфейсе и логах нет токенов, паролей и содержимого писем.
 
-- [docs/plan_N.md](docs/plan_N.md) — персональный план этапов 0–3, частей 4, 5 и 6.
+## Документация
+
+- [docs/architecture.md](docs/architecture.md) — слои и два процесса.
+- [docs/ipc_contract.md](docs/ipc_contract.md) — методы и поля статуса.
 - [docs/user_guide.md](docs/user_guide.md) — инструкция пользователя.
 - [docs/demo_scenario.md](docs/demo_scenario.md) — сценарий демонстрации.
-- [docs/acceptance_checklist.md](docs/acceptance_checklist.md) — чек-лист приёмки.
-- [docs/ui_mockup.md](docs/ui_mockup.md) — макет и состояния кнопок.
+- [docs/settings.md](docs/settings.md) — настройки и пределы.
+- [docs/acceptance_checklist.md](docs/acceptance_checklist.md) — приёмка.
 - [docs/errors_logging.md](docs/errors_logging.md) — каталог ошибок.
-- [docs/architecture.md](docs/architecture.md) — слои и контракты модулей.
-- [docs/ipc_contract.md](docs/ipc_contract.md) — контракт UI и фонового процесса.
-
-## Ограничения текущей версии
-
-- Фоновый процесс не подключён: конвейер выполняется в процессе окна.
-- Реальный Google Calendar не вызывается: нет OAuth-токена.
-- Gmail, LLM и PostgreSQL подключаются как адаптеры к готовым портам
-  (`core/ports.py`), но их реализация — зона С и А.
-- Google Docs и сборка Windows-релиза не входят в часть Н.
+- [docs/plan_N.md](docs/plan_N.md) — план части Н.
