@@ -1,9 +1,3 @@
-"""Иерархия ошибок приложения.
-
-Правило проекта: пользователю показывается понятное сообщение из
-``user_message``, а технические подробности пишутся в лог. Секреты,
-токены и содержимое писем в сообщения интерфейса не попадают.
-"""
 
 from __future__ import annotations
 
@@ -11,7 +5,6 @@ from collections.abc import Mapping
 
 
 class CommPantherError(Exception):
-    """Базовая ошибка приложения с безопасным текстом для пользователя."""
 
     def __init__(self, message: str, *, user_message: str | None = None) -> None:
         super().__init__(message)

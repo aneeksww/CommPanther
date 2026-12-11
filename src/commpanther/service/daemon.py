@@ -127,7 +127,7 @@ class Daemon:
         return LLMService(
             api_url=os.getenv("LLM_API_URL", "http://localhost:11434/v1/chat/completions"),
             api_key=os.getenv("LLM_API_KEY", "ollama"),
-            model=os.getenv("LLM_MODEL", "qwen3:8b"),
+            model=os.getenv("LLM_MODEL", "qwen2.5:3b-instruct"),
             timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", "180")),
             use_json_format=os.getenv("LLM_USE_JSON_FORMAT", "true").lower() == "true",
         )
