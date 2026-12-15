@@ -92,7 +92,7 @@ class LLMService:
             "Время без указания пояса считай временем пользователя и переводи в UTC."
         )
 
-        if "qwen2.5:3b-instruct" in self.model.lower():
+        if "qwen2.5:7b-instruct " in self.model.lower():
             system_prompt += "\n/no_think"
 
         user_prompt = (
