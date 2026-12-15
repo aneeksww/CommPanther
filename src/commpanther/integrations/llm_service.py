@@ -60,7 +60,6 @@ class LLMService:
         now_local = datetime.now().astimezone()
         offset = now_local.strftime("%z")
         offset_text = f"{offset[:3]}:{offset[3:]}"
-
         today = now_local.date().isoformat()
         system_prompt = SYSTEM_PROMPT.format(today=today).strip()
         system_prompt += (

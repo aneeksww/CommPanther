@@ -47,8 +47,9 @@ class CalendarClient:
     def build_event(email, analysis, reminders_count: int) -> dict:
         """Собрать тело события без обращения к API (удобно тестировать)."""
 
-        if not getattr(email, "subject", "").strip():
-            raise CalendarValidationError(ERR_EVENT_SUMMARY)
+        title = (getattr(email, "subject", "") or "").strip()
+        if not title:
+            title = (analysis.summary or "").strip()[:80] or "(без темы)"
 
         deadline = analysis.deadline
         if deadline is None:
@@ -58,7 +59,7 @@ class CalendarClient:
         end = start + timedelta(minutes=DEFAULT_EVENT_DURATION_MINUTES)
 
         return {
-            "summary": email.subject,
+            "summary": title,
             "description": f"{analysis.summary}\n\nСсылка: {email.source_link}",
             "start": {"dateTime": start.isoformat()},
             "end": {"dateTime": end.isoformat()},

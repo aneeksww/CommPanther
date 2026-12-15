@@ -44,7 +44,7 @@ class DocsClient:
 
 def _format_record(email, analysis):
     lines = [
-        f"Тема: {email.subject}",
+        f"Тема: {email.subject or '(без темы)'}",
         f"От: {email.sender}",
         f"Дата: {email.received_at}",
         f"Суть: {analysis.summary}",

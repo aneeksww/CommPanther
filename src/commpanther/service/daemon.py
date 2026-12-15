@@ -97,6 +97,7 @@ class Daemon:
                         targets.append(pending_email)
 
             processed = 0
+            cycle_error = None
             for email in targets:
                 try:
                     process_email(
@@ -105,6 +106,7 @@ class Daemon:
                     )
                     processed += 1
                 except Exception as exc:
+                    cycle_error = exc
                     code = getattr(exc, "code", "INTERNAL_ERROR")
                     message = getattr(exc, "user_message", "Внутренняя ошибка обработки.")
                     with self.controller.lock:
@@ -117,18 +119,22 @@ class Daemon:
             with self.controller.lock:
                 self.controller.status.processed_count += processed
                 self.controller.status.last_run_at = now_iso()
-                self.controller.status.last_error = None
-                self.controller.status.needs_auth = False
-                self.controller.status.state = STATE_IDLE
+                if cycle_error is None:
+                    self.controller.status.last_error = None
+                    self.controller.status.needs_auth = False
+                    self.controller.status.state = STATE_IDLE
 
             log_event(self.logger, logging.INFO, "Цикл завершён", new=len(emails), processed=processed, mode=mode)
 
-        except AppError as exc:
+
+        except Exception as exc:
+            code = getattr(exc, "code", "INTERNAL_ERROR")
+            message = getattr(exc, "user_message", "Внутренняя ошибка обработки.")
             with self.controller.lock:
-                self.controller.status.last_error = exc.user_message
-                self.controller.status.needs_auth = exc.code in {"AUTH_REQUIRED", "AUTH_EXPIRED"}
+                self.controller.status.last_error = message
+                self.controller.status.needs_auth = code in {"AUTH_REQUIRED", "AUTH_EXPIRED"}
                 self.controller.status.state = STATE_ERROR
-            log_event(self.logger, logging.ERROR, "Ошибка цикла", code=exc.code)
+            log_event(self.logger, logging.ERROR, "Ошибка цикла", code=code, error=str(exc))
 
     @staticmethod
     def _build_llm():
