@@ -1,6 +1,6 @@
 import json
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 import httpx
 
@@ -8,7 +8,33 @@ from commpanther.errors import AppError
 from commpanther.models.analysis import AnalysisResult
 
 
-BODY_LIMIT = 4000
+BODY_LIMIT = 6000
+
+NOISE_MARKERS = (
+    "unsubscribe", "отписаться", "отказаться от рассылки",
+    "view in browser", "смотреть в браузере",
+)
+
+
+def _clean_body(text):
+    lines = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith(">"):
+            continue
+        low = stripped.lower()
+        if any(marker in low for marker in NOISE_MARKERS):
+            continue
+        if stripped.startswith("http://") or stripped.startswith("https://"):
+            continue
+        lines.append(stripped)
+    cleaned = "\n".join(lines)
+    if len(cleaned) <= BODY_LIMIT:
+        return cleaned
+    head = BODY_LIMIT * 3 // 4
+    tail = BODY_LIMIT - head
+    return cleaned[:head] + "\n...\n" + cleaned[-tail:]
+
 JSON_ATTEMPTS = 2
 HTTP_ATTEMPTS = 3
 RETRY_STATUSES = {429, 500, 502, 503, 504}
@@ -25,7 +51,7 @@ SYSTEM_PROMPT = """
   "summary": "суть письма на русском, 1-2 предложения",
   "key_details": ["важный факт 1", "важный факт 2"],
   "actions": ["действие 1", "действие 2"],
-  "deadline": "2026-11-05T15:00:00Z" или null,
+  "deadline": "2026-11-05T15:00:00" или null,
   "deadline_status": "confirmed | unclear | absent"
 }}
 
@@ -36,8 +62,7 @@ SYSTEM_PROMPT = """
 - no_action: рассылки, уведомления, реклама, делать ничего не нужно
 
 Дедлайн:
-- confirmed: указана точная дата или время, deadline в ISO 8601 UTC
-- unclear: срок намёком ("на следующей неделе", "поскорее"), deadline null или приблизительная дата
+- confirmed: указана точная дата или время; deadline пиши ЛОКАЛЬНЫМ временем пользователя, без пояса и без Z, ровно как в письме; пояса не переводи сам- unclear: срок намёком ("на следующей неделе", "поскорее"), deadline null или приблизительная дата
 - absent: срока нет, deadline строго null
 
 Правила:
@@ -74,7 +99,7 @@ class LLMService:
             f"Тема: {email.subject}\n"
             f"От: {email.sender}\n"
             f"Получено: {email.received_at}\n"
-            f"Текст:\n{email.body_text[:BODY_LIMIT]}"
+            f"Текст:\n{_clean_body(email.body_text)}"
         )
 
         messages = [
@@ -89,7 +114,9 @@ class LLMService:
 
             try:
                 data = json.loads(_strip_code_fences(raw_answer))
-                return AnalysisResult.model_validate(data)
+                result = AnalysisResult.model_validate(data)
+                result.deadline = _to_utc(result.deadline)
+                return result
             except Exception as exc:
                 last_error = exc
                 messages.append({"role": "assistant", "content": raw_answer})
@@ -192,6 +219,13 @@ class LLMService:
                 details={"error": str(exc)},
             ) from exc
 
+
+def _to_utc(deadline):
+    if deadline is None:
+        return None
+    if deadline.tzinfo is None:
+        deadline = deadline.astimezone()
+    return deadline.astimezone(timezone.utc)
 
 def _strip_code_fences(text):
     text = text.strip()
