@@ -4,8 +4,16 @@ import threading
 
 from commpanther import __version__
 from commpanther.constants import (
-    METHOD_GET_STATUS, METHOD_PING, METHOD_PROCESS_NOW,
-    METHOD_START, METHOD_STOP, METHOD_UPDATE_SETTINGS,
+    MAX_CHECK_INTERVAL_MINUTES,
+    MAX_REMINDERS_COUNT,
+    METHOD_GET_STATUS,
+    METHOD_PING,
+    METHOD_PROCESS_NOW,
+    METHOD_START,
+    METHOD_STOP,
+    METHOD_UPDATE_SETTINGS,
+    MIN_CHECK_INTERVAL_MINUTES,
+    MIN_REMINDERS_COUNT,
 )
 from commpanther.config import AppSettings, SettingsStore
 from commpanther.errors import AppError
@@ -63,16 +71,36 @@ class Controller:
 
     def _update_settings(self, params):
         if "interval_minutes" in params:
-            value = int(params["interval_minutes"])
-            if value < 1:
-                raise AppError("SETTINGS_INVALID", "Интервал должен быть не меньше 1 минуты.")
+            try:
+                value = int(params["interval_minutes"])
+            except (TypeError, ValueError) as exc:
+                raise AppError(
+                    "SETTINGS_INVALID",
+                    "Интервал должен быть целым числом минут.",
+                ) from exc
+            if not MIN_CHECK_INTERVAL_MINUTES <= value <= MAX_CHECK_INTERVAL_MINUTES:
+                raise AppError(
+                    "SETTINGS_INVALID",
+                    f"Интервал должен быть от {MIN_CHECK_INTERVAL_MINUTES} "
+                    f"до {MAX_CHECK_INTERVAL_MINUTES} минут.",
+                )
             self.status.interval_minutes = value
 
         if "calendar_enabled" in params:
             self.status.calendar_enabled = bool(params["calendar_enabled"])
 
         if "reminders_count" in params:
-            value = int(params["reminders_count"])
-            if not 1 <= value <= 5:
-                raise AppError("SETTINGS_INVALID", "Напоминаний должно быть от 1 до 5.")
+            try:
+                value = int(params["reminders_count"])
+            except (TypeError, ValueError) as exc:
+                raise AppError(
+                    "SETTINGS_INVALID",
+                    "Количество напоминаний должно быть целым числом.",
+                ) from exc
+            if not MIN_REMINDERS_COUNT <= value <= MAX_REMINDERS_COUNT:
+                raise AppError(
+                    "SETTINGS_INVALID",
+                    f"Напоминаний должно быть от {MIN_REMINDERS_COUNT} "
+                    f"до {MAX_REMINDERS_COUNT}.",
+                )
             self.status.reminders_count = value

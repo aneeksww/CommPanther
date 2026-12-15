@@ -1,6 +1,8 @@
 import json
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
 
 from commpanther.config import paths
 from commpanther.models.analysis import AnalysisResult
@@ -8,12 +10,17 @@ from commpanther.models.email import RawEmail
 
 
 class GmailStateStore:
-    def load(self):
+    @staticmethod
+    def load() -> dict[str, Any]:
         if not paths.gmail_state_path.exists():
             return {}
-        return json.loads(paths.gmail_state_path.read_text(encoding="utf-8"))
+        data: dict[str, Any] = json.loads(
+            paths.gmail_state_path.read_text(encoding="utf-8")
+        )
+        return data
 
-    def save(self, history_id):
+    @staticmethod
+    def save(history_id: str) -> None:
         paths.runtime_dir.mkdir(parents=True, exist_ok=True)
         data = {
             "history_id": history_id,
@@ -26,18 +33,19 @@ class GmailStateStore:
 
 class DocsStateStore:
     @property
-    def path(self):
+    def path(self) -> Path:
         return paths.runtime_dir / "docs_state.json"
 
-    def _load(self):
+    def _load(self) -> dict[str, Any]:
         if not self.path.exists():
             return {}
-        return json.loads(self.path.read_text(encoding="utf-8"))
+        data: dict[str, Any] = json.loads(self.path.read_text(encoding="utf-8"))
+        return data
 
-    def get(self, category):
+    def get(self, category: str) -> Any:
         return self._load().get(category)
 
-    def set(self, category, doc_id):
+    def set(self, category: str, doc_id: str) -> None:
         paths.runtime_dir.mkdir(parents=True, exist_ok=True)
         data = self._load()
         data[category] = doc_id
@@ -47,21 +55,26 @@ class DocsStateStore:
 
 
 class ProcessedEmailStore:
-    def _load(self):
+    @staticmethod
+    def _load() -> dict[str, Any]:
         if not paths.processed_emails_path.exists():
             return {}
-        return json.loads(paths.processed_emails_path.read_text(encoding="utf-8"))
+        data: dict[str, Any] = json.loads(
+            paths.processed_emails_path.read_text(encoding="utf-8")
+        )
+        return data
 
-    def _save(self, data):
+    @staticmethod
+    def _save(data: dict[str, Any]) -> None:
         paths.runtime_dir.mkdir(parents=True, exist_ok=True)
         paths.processed_emails_path.write_text(
             json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
         )
 
-    def is_processed(self, gmail_id):
+    def is_processed(self, gmail_id: str) -> bool:
         return gmail_id in self._load()
 
-    def save_email(self, email: RawEmail):
+    def save_email(self, email: RawEmail) -> None:
         data = self._load()
         data[email.gmail_id] = {
             **asdict(email),
@@ -69,17 +82,21 @@ class ProcessedEmailStore:
         }
         self._save(data)
 
-    def get_email(self, gmail_id):
-        record = self._load().get(gmail_id)
-        if not record:
+    def get_email(self, gmail_id: str) -> RawEmail | None:
+        record: dict[str, Any] | None = self._load().get(gmail_id)
+        if record is None:
             return None
-        fields = {key: record[key] for key in RawEmail.__dataclass_fields__}
-        return RawEmail(**fields)
+        field_names = [field.name for field in fields(RawEmail)]
+        payload = {key: record[key] for key in field_names}
+        return RawEmail(**payload)
 
-    def get_record(self, gmail_id):
-        return self._load().get(gmail_id)
+    def get_record(self, gmail_id: str) -> dict[str, Any] | None:
+        record: dict[str, Any] | None = self._load().get(gmail_id)
+        if not isinstance(record, dict):
+            return None
+        return record
 
-    def save_analysis(self, gmail_id, analysis):
+    def save_analysis(self, gmail_id: str, analysis: AnalysisResult) -> bool:
         data = self._load()
         if gmail_id not in data:
             return False
@@ -88,13 +105,16 @@ class ProcessedEmailStore:
         self._save(data)
         return True
 
-    def get_analysis(self, gmail_id):
-        record = self._load().get(gmail_id)
-        if not record or "analysis" not in record:
+    def get_analysis(self, gmail_id: str) -> AnalysisResult | None:
+        record: dict[str, Any] | None = self._load().get(gmail_id)
+        if record is None:
             return None
-        return AnalysisResult.model_validate(record["analysis"])
+        raw_analysis = record.get("analysis")
+        if raw_analysis is None:
+            return None
+        return AnalysisResult.model_validate(raw_analysis)
 
-    def mark_docs_updated(self, gmail_id, doc_id):
+    def mark_docs_updated(self, gmail_id: str, doc_id: str) -> bool:
         data = self._load()
         if gmail_id not in data:
             return False
@@ -103,7 +123,7 @@ class ProcessedEmailStore:
         self._save(data)
         return True
 
-    def mark_calendar_done(self, gmail_id, event_id=None):
+    def mark_calendar_done(self, gmail_id: str, event_id: str | None = None) -> bool:
         data = self._load()
         if gmail_id not in data:
             return False
@@ -112,12 +132,12 @@ class ProcessedEmailStore:
         self._save(data)
         return True
 
-    def pending_analysis_ids(self):
+    def pending_analysis_ids(self) -> list[str]:
         return [
             gid for gid, rec in self._load().items() if "analysis" not in rec
         ]
 
-    def pending_pipeline_ids(self):
+    def pending_pipeline_ids(self) -> list[str]:
         return [
             gid
             for gid, rec in self._load().items()
@@ -125,5 +145,5 @@ class ProcessedEmailStore:
             and not (rec.get("docs_updated") and rec.get("calendar_done"))
         ]
 
-    def count(self):
+    def count(self) -> int:
         return len(self._load())

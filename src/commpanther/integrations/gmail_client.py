@@ -135,6 +135,12 @@ def _execute(request):
                 details={"error": str(exc)},
             ) from exc
 
+    raise AppError(
+        code="GMAIL_NETWORK_ERROR",
+        user_message="Не удалось соединиться с Gmail. Проверьте интернет.",
+        retryable=True,
+    )
+
 
 def _get_header(payload, name):
     for header in payload.get("headers", []):
@@ -149,7 +155,7 @@ def _parse_date(raw_date):
 
     try:
         parsed = parsedate_to_datetime(raw_date)
-    except Exception:
+    except (TypeError, ValueError):
         return raw_date
 
     if parsed.tzinfo is None:

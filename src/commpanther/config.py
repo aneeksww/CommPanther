@@ -11,8 +11,7 @@ import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
-
+from typing import Any, cast
 
 # ===== Пути (Developer C) =====
 
@@ -61,7 +60,7 @@ class Paths:
 paths = Paths()
 
 
-def ensure_dirs_exist():
+def ensure_dirs_exist() -> None:
     paths.logs_dir.mkdir(parents=True, exist_ok=True)
     paths.runtime_dir.mkdir(parents=True, exist_ok=True)
     paths.auth_dir.mkdir(parents=True, exist_ok=True)
@@ -142,7 +141,9 @@ class AppSettings:
         except ValueError as exc:
             errors[FIELD_INTERVAL] = str(exc)
 
-        if not isinstance(self.calendar_enabled, bool):
+        # ``cast`` оставляет проверку достижимой: типы гарантируют bool,
+        # но значение может прийти из JSON в обход конструктора.
+        if not isinstance(cast(Any, self.calendar_enabled), bool):
             errors[FIELD_CALENDAR] = "Настройка Calendar должна быть true/false."
 
         try:

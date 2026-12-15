@@ -15,7 +15,7 @@ def read_lock():
         return None
     try:
         return json.loads(paths.lock_file_path.read_text(encoding="utf-8"))
-    except Exception:
+    except (OSError, ValueError, TypeError):
         return None
 
 
@@ -46,7 +46,7 @@ def is_service_alive(lock):
             sock.sendall((json.dumps(request) + "\n").encode("utf-8"))
             raw = sock.makefile("r", encoding="utf-8").readline()
             return json.loads(raw).get("ok") is True
-    except Exception:
+    except (OSError, ValueError, TypeError, KeyError):
         return False
 
 
@@ -87,7 +87,8 @@ class IPCServer:
                 raw = conn.makefile("r", encoding="utf-8").readline()
                 request = json.loads(raw)
                 response = self._dispatch(request)
-            except Exception:
+            # noinspection PyBroadException
+            except Exception:  # noqa: BLE001 - граница IPC-сервера
                 response = {
                     "id": None,
                     "ok": False,

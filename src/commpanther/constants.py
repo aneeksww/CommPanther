@@ -74,3 +74,51 @@ INFO_CALENDAR_EVENT_CREATED = "Событие создано в Google Calendar.
 INFO_SETTINGS_RESET = "Восстановлены значения по умолчанию."
 HINT_START_SERVICE_FIRST = "Сначала запустите сервис."
 
+# ---------------------------------------------------------------------------
+# Интерфейс (Developer N)
+# ---------------------------------------------------------------------------
+APP_NAME = "CommPanther"
+APP_VERSION = "0.4.0"
+
+UI_TITLE = APP_NAME
+UI_SUBTITLE = "Обработка писем Gmail с помощью ИИ"
+
+# Человекочитаемые подписи состояний (state из get_status остаётся машинным).
+STATUS_STOPPED = "Остановлен"
+STATUS_STARTING = "Запускается"
+STATUS_RUNNING = "Работает"
+STATUS_PROCESSING = "Обрабатывает письма"
+STATUS_STOPPING = "Останавливается"
+STATUS_ERROR = "Ошибка"
+LABEL_NEEDS_AUTH = "Нужна авторизация Google"
+
+BUTTON_START = "Запустить сервис"
+BUTTON_STOP = "Остановить сервис"
+BUTTON_PROCESS_NOW = "Обработать сейчас"
+BUTTON_SAVE_SETTINGS = "Сохранить настройки"
+BUTTON_RESET_SETTINGS = "Сбросить настройки"
+
+LABEL_LAST_PROCESSING = "Последняя обработка"
+LABEL_NEVER = "ещё не выполнялась"
+LABEL_INTERVAL = "Интервал проверки почты, мин"
+LABEL_INTERVAL_HINT = (
+    f"От {MIN_CHECK_INTERVAL_MINUTES} до {MAX_CHECK_INTERVAL_MINUTES} минут"
+)
+LABEL_CALENDAR = "Добавлять события в Google Calendar"
+LABEL_REMINDERS = "Количество напоминаний"
+LABEL_REMINDERS_HINT = (
+    f"От {MIN_REMINDERS_COUNT} до {MAX_REMINDERS_COUNT}; "
+    "0 — без напоминаний"
+)
+LABEL_SETTINGS = "Настройки"
+LABEL_SERVICE_STATUS = "Статус сервиса"
+LABEL_MESSAGES = "Сообщения"
+
+# Смещения напоминаний в минутах до начала события (Google Calendar
+# разрешает не более 5 пользовательских напоминаний на событие).
+REMINDER_MINUTES: tuple[int, ...] = (10, 60, 1440, 2880, 10080)
+REMINDER_CHOICES: tuple[int, ...] = tuple(
+    range(MIN_REMINDERS_COUNT, MAX_REMINDERS_COUNT + 1)
+)
+DEFAULT_EVENT_DURATION_MINUTES = 30
+

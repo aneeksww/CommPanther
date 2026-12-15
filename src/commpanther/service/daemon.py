@@ -130,7 +130,8 @@ class Daemon:
                 self.controller.status.state = STATE_ERROR
             log_event(self.logger, logging.ERROR, "Ошибка цикла", code=exc.code)
 
-    def _build_llm(self):
+    @staticmethod
+    def _build_llm():
         return LLMService(
             api_url=os.getenv("LLM_API_URL", "http://localhost:11434/v1/chat/completions"),
             api_key=os.getenv("LLM_API_KEY", "ollama"),

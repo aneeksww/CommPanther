@@ -1,12 +1,12 @@
 from pathlib import Path
 
+from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 
 from commpanther.config import paths
 from commpanther.errors import AppError
-
 
 GOOGLE_SCOPES = [
     "https://www.googleapis.com/auth/gmail.readonly",
@@ -38,9 +38,10 @@ def get_client_secret_path() -> Path:
     )
 
 
-def get_google_credentials(scopes=GOOGLE_SCOPES, interactive=True):
+def get_google_credentials(scopes=None, interactive=True):
     paths.auth_dir.mkdir(parents=True, exist_ok=True)
 
+    scopes = list(scopes) if scopes is not None else list(GOOGLE_SCOPES)
     token_path = paths.auth_dir / "token.json"
     creds = None
 
@@ -53,7 +54,7 @@ def get_google_credentials(scopes=GOOGLE_SCOPES, interactive=True):
     if creds and creds.expired and creds.refresh_token:
         try:
             creds.refresh(Request())
-        except Exception as exc:
+        except GoogleAuthError as exc:
             token_path.unlink(missing_ok=True)
 
             if not interactive:
@@ -74,7 +75,7 @@ def get_google_credentials(scopes=GOOGLE_SCOPES, interactive=True):
 
     secret_path = get_client_secret_path()
 
-    flow = InstalledAppFlow.from_client_secrets_file(
+    flow: InstalledAppFlow = InstalledAppFlow.from_client_secrets_file(
         str(secret_path),
         scopes,
     )

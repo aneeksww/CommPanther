@@ -1,6 +1,6 @@
 import json
 import time
-from datetime import datetime, timezone
+from datetime import datetime
 
 import httpx
 
@@ -153,7 +153,8 @@ class LLMService:
             retryable=True,
         )
 
-    def _parse_response(self, response):
+    @staticmethod
+    def _parse_response(response):
         if response.status_code == 401:
             raise AppError(
                 code="LLM_AUTH_ERROR",
@@ -184,7 +185,7 @@ class LLMService:
         try:
             data = response.json()
             return data["choices"][0]["message"]["content"]
-        except Exception as exc:
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise AppError(
                 code="LLM_BAD_RESPONSE",
                 user_message="Сервис ИИ вернул неожиданный формат ответа.",
